@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CI committee board</title>
+<meta name="claude:search" content="A working prototype of a cochlear implant committee meeting board. Pick a patient, jump to any test in one click, read the written result under it, see missing assessments, compare audiograms and record the decision. White and plum clinical layout with audiogram charts; all patients are invented.">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1217);--ink:light-dark(#2a1a21,#f3e8ec);--mute:light-dark(#6d5560,#bfa7b1);--plum:light-dark(#5a2138,#3d1626);--rose:light-dark(#f3dfde,#3a2229);--line:light-dark(#dcc6c8,#553a44);--warn:light-dark(#9a4a00,#ffb870);--warnbg:light-dark(#ffeeda,#43290f);--ok:light-dark(#1d6650,#84d6ba);--R:light-dark(#c4202b,#ff7d82);--L:light-dark(#1b58b8,#85b4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,36px);line-height:1.1}h2{font-size:26px;line-height:1.15}h3{font-size:17px}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer}
+button.main{background:var(--plum);color:#fff;border-color:var(--plum)}
+:focus-visible{outline:3px solid var(--L);outline-offset:2px}
+input,select,textarea{border:1px solid var(--mute);border-radius:5px;background:var(--bg);padding:7px 8px;width:100%}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--plum);flex:none}
+[hidden]{display:none!important}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+thead th{background:var(--rose);font-weight:600;font-size:14px}tbody th{font-weight:600;white-space:nowrap}
+.R{color:var(--R)}.L{color:var(--L)}.mute{color:var(--mute);font-size:14px}.warn{color:var(--warn);font-weight:600}.ok{color:var(--ok);font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--plum);color:#fff;padding-block:18px}
+header .w{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+header p{color:#f0d5d9;font-size:14px}header button{background:transparent;color:#fff;border-color:#b98796}
+header button[aria-pressed=true]{background:#fff;color:#5a2138}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<header><div class="w"><div><h1>CI committee board</h1><p>Prototype with invented patients. Do not enter real patient data. Changes stay in this browser only.</p></div>
+<div class="acts"><button id="edit" aria-pressed="false">Edit data</button><button id="reset">Reset demo</button></div></div></header>
+
+<style>
+#home{padding-block:26px 60px}.counts{display:flex;flex-wrap:wrap;gap:8px 32px;margin:6px 0 20px}.counts b{font-size:30px;margin-right:8px}
+.pt{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,2fr) minmax(0,1.4fr) auto;gap:8px 24px;align-items:center;border-top:1px solid var(--line);padding:16px 0}
+.pt h3{font-size:19px}@media(max-width:760px){.pt{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main class="w" id="home"></main>
+
+<style>
+#pat{padding-block:18px 60px}
+.who{display:flex;flex-wrap:wrap;gap:10px 20px;justify-content:space-between;align-items:center}
+.who h2{font-size:28px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--plum);padding:10px 0;margin-block:12px 22px;display:flex;flex-wrap:wrap;gap:6px}
+nav button{padding:4px 12px;font-weight:600;font-size:15px}
+nav button[aria-current=page]{background:var(--plum);color:#fff;border-color:var(--plum)}
+nav button.miss{border-color:var(--warn);background:var(--warnbg);color:var(--warn)}
+nav button.miss[aria-current=page]{background:var(--warn);color:var(--bg)}
+nav small{font-weight:400;font-size:13px}
+@media(max-width:640px){nav{flex-wrap:nowrap;overflow-x:auto}nav button{flex:none}}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;margin-bottom:14px}
+.alert{background:var(--warnbg);padding:14px 16px;border-radius:6px;margin-bottom:18px}.alert ul{margin:6px 0 0;padding-left:20px}
+.alert button{min-height:32px;padding:0;border:0;background:none;text-decoration:underline;text-align:left}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px}@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+.read{background:var(--rose);padding:18px 20px;margin-top:22px;border-radius:6px}.read .t{font-size:20px;line-height:1.4;margin:6px 0;white-space:pre-line}
+.read .by{display:flex;flex-wrap:wrap;gap:8px;max-width:520px}.read .by input{flex:1 1 180px}
+svg.aud{display:block;width:100%;height:360px;max-width:620px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px}
+.num td,.num th{text-align:center;padding:8px 5px;font-variant-numeric:tabular-nums}.num tbody th{text-align:left}.num td input{min-width:54px;text-align:center;padding:6px 2px}
+.num{margin-top:18px}.big{background:var(--warnbg);color:var(--warn);font-weight:700}
+form{display:grid;gap:22px;max-width:860px}fieldset{border:0;padding:0;margin:0}legend,label.f{font-weight:600;display:block;margin-bottom:6px;padding:0}
+.opts{display:flex;flex-wrap:wrap;gap:8px}.opts label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:9px 14px;cursor:pointer}.opts label:has(:checked){border-color:var(--plum);background:var(--rose);font-weight:600}
+.done{border:2px solid var(--plum);border-radius:6px;padding:18px 20px;margin-bottom:20px;max-width:860px}
+.done pre{white-space:pre-wrap;font:inherit;margin:8px 0 14px}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td,.stack th{border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;color:var(--mute);font-size:13px}}
+</style>
+<main class="w" id="pat" hidden></main>
+
+<script>
+{
+const F=['0.25','0.5','0.75','1','1.5','2','3','4','6','8'],KEY='cic-board-1';
+const s=x=>x.split(' ').map(v=>v==='-'?'':v), B=x=>{const a=s(x),o=Array(10).fill('');[1,3,5,7].forEach((i,k)=>o[i]=a[k]);return o};
+const N10=()=>Array(10).fill('');
+const SP=['SDT','SRT Q','SRT N','WRS Q','WRS N','SRS/T Q','SRS/T N','WRS+VC Q','WRS+VC N','SRS/T+VC Q','SRS/T+VC N'];
+const AB=['0.5','1','2','4','Click','CM','ANSD'];
+const CLR=[['ent','ENT / surgical clearance'],['anes','Anesthesia clearance'],['slp','SLP evaluation'],['psy','Psychosocial evaluation'],['vac','Vaccination record']];
+const rd=(t,by='Audiologist (demo)',d='2026-12-22')=>({t,by,d});
+const demo=()=>[
+{id:'p1',name:'Demo Patient A',mrn:'DEMO-001',sex:'Female',dob:'1974-03-11',disc:'1',reason:'First presentation. Limited benefit from hearing aids.',
+ hx:'Hypothyroidism, controlled. No ear surgery.',onset:['38 years old','38 years old'],dur:['About 4 years','About 4 years'],etio:['Unknown, progressive','Unknown, progressive'],tymp:['Type A','Type A'],oae:['Absent','Absent'],used:['PTA','PTA'],hosp:'Yes',imp:{dev:'',model:'',log:''},
+ audio:[{date:'2024-02-06',R:s('50 60 65 70 70 75 80 85 90 95'),L:s('55 60 65 70 75 80 85 90 95 100'),BR:B('55 65 NR NR'),BL:B('55 65 NR NR')},{date:'2026-12-08',R:s('60 70 75 80 85 90 95 100 105 NR'),L:s('65 70 75 85 90 95 100 105 110 NR'),BR:B('65 NR NR NR'),BL:B('65 NR NR NR')}],
+ aided:{date:'2026-12-08',R:s('35 35 40 45 50 55 60 65 70 75'),L:s('40 40 45 50 55 60 65 70 75 80')},
+ ha:{date:'2026-12-08',R:['Yes','12 h/day','Power BTE, limited benefit in noise'],L:['Yes','12 h/day','Power BTE, limited benefit in noise']},
+ sp:{date:'2026-12-08',R:s('70 80 CNT 24% 8% 28% 10% 52% 30% 60% 34%'),L:s('75 85 CNT 20% 4% 22% 6% 48% 26% 54% 30%')},
+ abr:{date:'',RA:Array(7).fill(''),LA:Array(7).fill(''),RB:Array(7).fill(''),LB:Array(7).fill('')},
+ ct:{date:'2026-12-10',R:'Normal cochlea, patent',L:'Normal cochlea, patent'},mri:{date:'2026-12-14',R:'Cochlear nerve present',L:'Cochlear nerve present'},
+ read:{hx:rd('Bil progressive HL since age 38, unknown etiology.'),imm:rd('Bil type A tympanogram. Bil absent OAEs.'),pta:rd('Bil moderately severe to profound sloping SNHL.'),aided:rd('Bil limited aided benefit, poorest in the high frequencies.'),ha:rd('Bil consistent full-time HA use.'),speech:rd('Bil poor WRS and SRS in quiet, worse in noise. Scores improve with visual cues.'),abr:rd('','',''),img:rd('Bil normal cochlear anatomy with cochlear nerves present.','Radiology (demo)','2026-12-15'),cmp:rd('Bil thresholds worse than Feb 2024 at every frequency.')},
+ clr:{ent:'2026-12-16',anes:'2026-12-18',slp:'2026-12-17',psy:'2026-12-17',vac:'2026-12-20'},off:['abr'],todo:{},hist:[],dec:{}},
+{id:'p2',name:'Demo Patient B',mrn:'DEMO-002',sex:'Male',dob:'2024-08-15',disc:'1',reason:'First presentation. Failed newborn hearing screening.',
+ hx:'Full term, no NICU stay. Healthy.',onset:['Birth','Birth'],dur:['Since birth','Since birth'],etio:['Genetic (GJB2)','Genetic (GJB2)'],tymp:['Type A','Type A'],oae:['Absent','Absent'],used:['VRA, insert phones','VRA, insert phones'],hosp:'Yes',imp:{dev:'',model:'',log:''},
+ audio:[{date:'2026-12-03',R:s('95 100 - 110 - NR - NR - -'),L:s('95 105 - 110 - NR - NR - -'),BR:B('NR NR NR NR'),BL:B('NR NR NR NR')}],
+ aided:{date:'2026-12-03',R:s('- 60 - 70 - 80 - NR - -'),L:s('- 65 - 70 - 80 - NR - -')},
+ ha:{date:'2026-12-03',R:['Yes','8 h/day','4-month trial, power BTE'],L:['Yes','8 h/day','4-month trial, power BTE']},
+ sp:{date:'2026-12-03',R:s('95 CNT CNT CNT CNT CNT CNT CNT CNT CNT CNT'),L:s('100 CNT CNT CNT CNT CNT CNT CNT CNT CNT CNT')},
+ abr:{date:'2026-10-19',RA:s('NR NR NR NR NR Absent No'),LA:s('NR NR NR NR NR Absent No'),RB:s('NR NR NR NR NR - -'),LB:s('NR NR NR NR NR - -')},
+ ct:{date:'2026-12-09',R:'Normal cochlea',L:'Normal cochlea'},mri:{date:'',R:'',L:''},
+ read:{hx:rd('Bil congenital HL, genetic (GJB2).'),imm:rd('Bil type A tympanogram. Bil absent OAEs.'),pta:rd('Bil profound SNHL. Agrees with ABR.'),aided:rd('Bil aided thresholds outside the range of conversational speech at 2 and 4 kHz.'),ha:rd('Bil regular use over a 4-month trial.'),speech:rd('SDT only. Other measures could not be tested because of age.'),abr:rd('Bil no response to click and tone burst at maximum output. CM absent, no ANSD pattern.'),img:rd('CT: bil normal cochlear anatomy. MRI not done yet.','Radiology (demo)','2026-12-10'),cmp:rd('','','')},
+ clr:{ent:'2026-12-11',anes:'2026-12-15',slp:'',psy:'2026-12-14',vac:'2026-12-14'},off:[],todo:{mri:{who:'Radiology coordinator',due:'2027-01-07'},slp:{who:'SLP clinic',due:'2027-01-05'}},hist:[],dec:{}},
+{id:'p3',name:'Demo Patient C',mrn:'DEMO-003',sex:'Female',dob:'2019-05-20',disc:'2',reason:'Re-presented. Deferred in June 2026 for fluctuating hearing loss.',
+ hx:'Sudden drops in hearing after minor head injury.',onset:['3 years old','3 years old'],dur:['Fluctuating, 4 years','Fluctuating, 4 years'],etio:['Enlarged vestibular aqueduct','Enlarged vestibular aqueduct'],tymp:['Type A','Type A'],oae:['Absent','Absent'],used:['PTA','PTA'],hosp:'Yes',imp:{dev:'',model:'',log:''},
+ audio:[{date:'2025-11-10',R:s('50 60 65 70 75 75 80 85 90 90'),L:s('45 55 60 65 65 70 75 80 80 85'),BR:B('55 65 NR NR'),BL:B('50 60 65 NR')},{date:'2026-06-02',R:s('40 50 50 55 60 65 70 70 75 80'),L:s('50 60 60 65 70 70 75 80 85 85'),BR:B('45 55 60 65'),BL:B('55 60 65 NR')},{date:'2026-12-07',R:s('55 65 70 75 80 85 90 95 95 100'),L:s('60 70 75 80 85 90 95 100 100 105'),BR:B('60 70 NR NR'),BL:B('65 NR NR NR')}],
+ aided:{date:'2026-12-07',R:s('35 35 40 40 45 50 55 60 65 70'),L:s('35 40 45 45 50 55 60 65 70 75')},
+ ha:{date:'2026-12-07',R:['Yes','10 h/day','Used at school and home'],L:['Yes','10 h/day','Used at school and home']},
+ sp:{date:'2026-12-07',R:s('60 70 CNT 36% 12% 38% 14% 60% 36% 64% 40%'),L:s('65 75 CNT 32% 8% 34% 10% 56% 32% 60% 36%')},
+ abr:{date:'2025-11-12',RA:s('65 75 80 85 80 Absent No'),LA:s('60 70 75 80 75 Absent No'),RB:s('- - - - - - -'),LB:s('- - - - - - -')},
+ ct:{date:'2025-12-01',R:'Enlarged vestibular aqueduct',L:'Enlarged vestibular aqueduct'},mri:{date:'2025-12-08',R:'Cochlear nerve present',L:'Cochlear nerve present'},
+ read:{hx:rd('Bil fluctuating HL since age 3, bil EVA.'),imm:rd('Bil type A tympanogram. Bil absent OAEs.'),pta:rd('Rt moderate to profound sloping SNHL; Lt moderately severe to profound sloping SNHL.'),aided:rd('Bil reduced aided benefit, poorest in the high frequencies.'),ha:rd('Bil consistent daily HA use.'),speech:rd('Bil poor WRS in quiet, very poor in noise.'),abr:rd('Bil elevated ABR thresholds, no ANSD pattern. Test is from Nov 2025, before the latest drop.'),img:rd('Bil EVA with cochlear nerves present.','Radiology (demo)','2025-12-09'),cmp:rd('Rt improved in June, then dropped below the 2025 level. Lt has dropped since June.')},
+ clr:{ent:'2026-12-10',anes:'2026-12-16',slp:'2026-12-09',psy:'2026-12-13',vac:'2026-12-13'},off:[],todo:{},hist:[{date:'2026-06-10',out:'Deferred',note:'Rt thresholds had improved and HA benefit was fair. Repeat PTA, aided and speech testing in 6 months.'}],dec:{}},
+{id:'p4',name:'Demo Patient D',mrn:'DEMO-004',sex:'Male',dob:'1992-09-02',disc:'2',reason:'Implanted case. Rt CI in 2021, asking for a second CI on the Lt.',
+ hx:'No chronic disease.',onset:['20 years old','22 years old'],dur:['About 9 years','About 5 years'],etio:['Unknown, progressive','Unknown, progressive'],tymp:['Type A','Type A'],oae:['Absent','Absent'],used:['PTA','PTA'],hosp:'Yes',imp:{dev:'Demo CI (Rt)',model:'Demo model',log:'13.2 h/day'},
+ audio:[{date:'2021-03-01',R:s('80 90 95 100 105 110 110 NR NR NR'),L:s('60 65 70 75 80 80 85 90 90 95'),BR:B('NR NR NR NR'),BL:B('60 70 NR NR')},{date:'2026-12-01',R:s('NR NR NR NR NR NR NR NR NR NR'),L:s('75 85 90 95 100 105 110 110 NR NR'),BR:B('NR NR NR NR'),BL:B('NR NR NR NR')}],
+ aided:{date:'2026-12-01',R:s('30 25 25 25 25 25 30 30 30 35'),L:s('45 50 55 60 65 70 75 80 NR NR')},
+ ha:{date:'2026-12-01',R:['CI','13 h/day','See data logging'],L:['Yes','6 h/day','Little benefit, sound awareness only']},
+ sp:{date:'2026-12-01',R:s('25 30 CNT 84% 62% 88% 66% 94% 80% 96% 84%'),L:s('80 90 CNT 12% 0% 10% 0% 34% 18% 38% 20%')},
+ abr:{date:'',RA:Array(7).fill(''),LA:Array(7).fill(''),RB:Array(7).fill(''),LB:Array(7).fill('')},
+ ct:{date:'2026-12-06',R:'Electrode in place',L:'Normal cochlea, patent'},mri:{date:'2021-03-10',R:'Cochlear nerve present',L:'Cochlear nerve present'},
+ read:{hx:rd('Bil progressive HL, unknown etiology. Rt implanted in 2021.'),imm:rd('Bil type A tympanogram. Bil absent OAEs.'),pta:rd('Rt no response at any frequency (implanted ear); Lt severe to profound sloping SNHL.'),aided:rd('Rt good access to sound with CI. Lt limited HA benefit.'),ha:rd('Rt CI used full time. Lt HA used part time with little benefit.'),speech:rd('','',''),abr:rd('','',''),img:rd('Lt normal cochlear anatomy. MRI is from 2021, before the Rt CI.','Radiology (demo)','2026-12-07'),cmp:rd('Lt thresholds worse than in 2021 at every frequency.')},
+ clr:{ent:'2026-12-09',anes:'',slp:'2026-12-08',psy:'2026-12-08',vac:'2026-12-10'},off:['abr'],todo:{anes:{who:'Anesthesia clinic',due:'2027-01-04'}},hist:[{date:'2021-04-05',out:'Approved: unilateral, Rt',note:'Lt still had aided benefit at that time.'}],dec:{}}];
+const SEC=[['ov','Overview'],['hx','History'],['imm','Tymp & OAE'],['pta','PTA'],['aided','Aided'],['ha','HA / CI use'],['speech','Speech'],['abr','ABR & CM'],['img','CT / MRI'],['cmp','Previous vs current'],['miss','Missing'],['dec','Decision']];
+let st;try{st=JSON.parse(localStorage.getItem(KEY))}catch{}
+if(!st?.pts)st={pts:demo(),edit:false};
+let cur=null,sec='ov',back=null,cmp=null;
+const $=i=>document.getElementById(i),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fd=d=>{if(!d)return'No date';const[y,m,a]=d.split('-').map(Number);const t=new Date(y,m-1,a);return isNaN(t)?d:t.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
+const age=d=>{if(!d)return'Age not entered';const[y,m,a]=d.split('-').map(Number),n=new Date();let k=(n.getFullYear()-y)*12+n.getMonth()+1-m-(n.getDate()<a?1:0);return k<72?`${Math.floor(k/12)} y ${k%12} m`:`${Math.floor(k/12)} years`};
+const P=()=>st.pts.find(p=>p.id===cur);
+const get=(o,k)=>k.split('.').reduce((a,b)=>a?.[b],o);
+const put=(o,k,v)=>{const a=k.split('.'),l=a.pop();a.reduce((x,b)=>x[b]??={},o)[l]=v};
+const v=(k,lab,type='text')=>{const x=get(P(),k);return st.edit?`<input type="${type}" id="f-${k.replace(/\./g,'-')}" data-k="${k}" aria-label="${esc(lab)}" value="${esc(x)}">`:type==='date'?esc(fd(x)):esc(x)||'<span class="mute">–</span>'};
+const any=a=>a.some(x=>x);
+const last=p=>p.audio[p.audio.length-1];
+// what counts as "done" for each required item: [key, label, section, test]
+const ITEMS=[['imm','Tympanometry & OAE','imm',p=>p.tymp.every(Boolean)&&p.oae.every(Boolean)],['pta','Behavioral unaided thresholds','pta',p=>any(last(p).R)&&any(last(p).L)],['aided','Aided thresholds','aided',p=>any(p.aided.R)&&any(p.aided.L)],['ha','HA / CI use','ha',p=>any(p.ha.R)&&any(p.ha.L)],['speech','Speech audiometry','speech',p=>any(p.sp.R)&&any(p.sp.L)],['abr','ABR & CM','abr',p=>any(p.abr.RA)&&any(p.abr.LA)],['ct','CT','img',p=>p.ct.R&&p.ct.L],['mri','MRI','img',p=>p.mri.R&&p.mri.L],...CLR.map(([k,l])=>[k,l,'miss',p=>p.clr[k]])];
+const missing=p=>ITEMS.filter(([k,,,t])=>!p.off.includes(k)&&!t(p));
+const unread=p=>ITEMS.slice(0,7).filter(([k,,sc,t])=>!p.off.includes(k)&&t(p)&&!p.read[sc].t.trim());
+
+function home(){
+ const r=st.pts.filter(p=>!missing(p).length).length;
+ $('home').innerHTML=`<div class="top"><h2>Patients for this meeting</h2><button data-a="add">Add patient</button></div>
+ <div class="counts"><span><b>${st.pts.length}</b>patients</span><span class="ok"><b>${r}</b>complete</span><span class="warn"><b>${st.pts.length-r}</b>with something missing</span></div>`+
+ st.pts.map(p=>{const m=missing(p),u=unread(p);return`<div class="pt"><div><h3>${esc(p.name)||'Unnamed'}</h3><p class="mute">${esc(p.mrn)}, ${esc(p.sex)}, ${esc(age(p.dob))}</p></div><p>${esc(p.reason)}</p><div>${m.length?`<p class="warn">Missing: ${m.map(x=>esc(x[1])).join(', ')}</p>`:'<p class="ok">Complete</p>'}${u.length?`<p class="warn">Reading not written: ${u.map(x=>esc(x[1])).join(', ')}</p>`:''}${p.dec.saved?`<p><b>${esc(p.dec.out)}</b></p>`:''}</div><button class="main" data-go="${p.id}-ov">Open</button></div>`}).join('');
+}
+const ears=(rows)=>`<div class="scroll"><table class="stack"><thead><tr><th></th><th class="R">Right</th><th class="L">Left</th></tr></thead><tbody>${rows.map(([l,k])=>`<tr><th>${l}</th><td data-l="Right">${v(k+'.0',l+' right')}</td><td data-l="Left">${v(k+'.1',l+' left')}</td></tr>`).join('')}</tbody></table></div>`;
+const grid=(cols,rows,h='Freq. (kHz)')=>`<div class="scroll"><table class="num"><thead><tr><th>${h}</th>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(([l,k,c,only])=>`<tr><th class="${c}">${l}</th>${cols.map((x,i)=>`<td>${only&&!only.includes(i)?'':v(k+'.'+i,l+' '+x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const dt=(k)=>`<p class="mute">Date of testing: ${v(k,'Date of testing','date')}</p>`;
+const read=k=>{const r=P().read[k];return`<div class="read"><h3>Reading</h3>${st.edit?`<textarea id="r-${k}" rows="3" data-k="read.${k}.t" data-r="${k}" aria-label="Reading">${esc(r.t)}</textarea><div class="by" style="margin-top:8px"><input id="rb-${k}" data-k="read.${k}.by" placeholder="Written by" aria-label="Written by" value="${esc(r.by)}"></div>`:r.t?`<p class="t">${esc(r.t)}</p><p class="mute">${esc(r.by)||'Writer not entered'}, ${esc(fd(r.d))}</p>`:'<p class="t warn">Not written yet</p><p class="mute">Turn on Edit data to write it.</p>'}</div>`};
+const key='<p class="key"><span class="R">O Right AC</span><span class="L">X Left AC</span><span class="R">&lt; Right BC</span><span class="L">&gt; Left BC</span><span>↓ No response (NR)</span></p>';
+const V={
+ ov(p){const m=missing(p),u=unread(p),r=p.read;return`${m.length||u.length?`<div class="alert"><b class="warn">Before a decision</b><ul>${m.map(x=>`<li><button data-s="${x[2]}">${esc(x[1])} is missing</button></li>`).join('')}${u.map(x=>`<li><button data-s="${x[2]}">${esc(x[1])}: reading not written</button></li>`).join('')}</ul></div>`:''}
+ <div class="two"><div><h3>Patient</h3><table><tbody>${[['Name','name'],['MRN','mrn'],['Gender','sex'],['DOB','dob','date'],['CIC discussion no.','disc'],['Reason','reason']].map(([l,k,t])=>`<tr><th>${l}</th><td>${v(k,l,t)}</td></tr>`).join('')}</tbody></table></div>
+ <div><h3>Previous committee decisions</h3>${p.hist.map((h,i)=>`<div style="padding:10px 0;border-bottom:1px solid var(--line)"><b>${st.edit?v(`hist.${i}.out`,'Outcome'):esc(h.out)}</b><p class="mute">${v(`hist.${i}.date`,'Date','date')}</p><p>${v(`hist.${i}.note`,'Notes')}</p></div>`).join('')||'<p class="mute" style="padding:10px 0">None. This is the first presentation.</p>'}<button data-a="hist" style="margin-top:12px">Add previous decision</button></div></div>
+ <h3 style="margin-top:26px">All readings</h3><table class="stack"><tbody>${SEC.slice(1,10).filter(([k])=>r[k].t).map(([k,l])=>`<tr><th><button data-s="${k}">${esc(l)}</button></th><td>${esc(r[k].t)}</td></tr>`).join('')}</tbody></table>`},
+ hx:()=>`<p style="margin-bottom:12px"><b>Medical history:</b> ${v('hx','Medical history')}</p>`+ears([['Onset of hearing loss','onset'],['Duration of deafness','dur'],['Etiology','etio']])+`<p style="margin-top:12px"><b>Received HA from the hospital:</b> ${v('hosp','Received HA from hospital')}</p>`+read('hx'),
+ imm:()=>ears([['Tympanometry','tymp'],['Otoacoustic emissions','oae']])+read('imm'),
+ pta(p){const i=p.audio.length-1;return dt(`audio.${i}.date`)+key+`<svg class="aud" data-c="pta" role="img" aria-label="Unaided audiogram, values in the table below"></svg>`+read('pta')+grid(F,[['Right (AC)',`audio.${i}.R`,'R'],['Left (AC)',`audio.${i}.L`,'L'],['Right (BC)',`audio.${i}.BR`,'R',[1,3,5,7]],['Left (BC)',`audio.${i}.BL`,'L',[1,3,5,7]]])+`<p style="margin-top:12px"><b>Test used:</b> Rt ${v('used.0','Test used right')} / Lt ${v('used.1','Test used left')}</p><button data-a="pta" style="margin-top:12px">Add new PTA</button>`},
+ aided:()=>dt('aided.date')+'<p class="key"><span class="R">● Right aided</span><span class="L">■ Left aided</span><span>Dashed: unaided</span><span>↓ No response (NR)</span></p><svg class="aud" data-c="aided" role="img" aria-label="Aided audiogram, values in the table below"></svg>'+read('aided')+grid(F,[['Right (aided)','aided.R','R'],['Left (aided)','aided.L','L']]),
+ ha:()=>dt('ha.date')+`<table class="stack"><thead><tr><th></th><th>Regular</th><th>Daily usage</th><th>Usage</th></tr></thead><tbody>${[['Right','R'],['Left','L']].map(([l,e])=>`<tr><th class="${e}">${l}</th>${['Regular','Daily usage','Usage'].map((c,i)=>`<td data-l="${c}">${v(`ha.${e}.${i}`,l+' '+c)}</td>`).join('')}</tr>`).join('')}</tbody></table><h3 style="margin-top:22px">Implanted cases</h3><table class="stack"><thead><tr><th>Device</th><th>Model</th><th>Data logging</th></tr></thead><tbody><tr><td data-l="Device">${v('imp.dev','Device')}</td><td data-l="Model">${v('imp.model','Model')}</td><td data-l="Data logging">${v('imp.log','Data logging')}</td></tr></tbody></table>`+read('ha'),
+ speech:()=>dt('sp.date')+`<table class="num"><thead><tr><th rowspan="2">Test</th><th colspan="2" class="R">Right</th><th colspan="2" class="L">Left</th></tr><tr><th>Quiet</th><th>Noise</th><th>Quiet</th><th>Noise</th></tr></thead><tbody><tr><th>SDT</th><td colspan="2">${v('sp.R.0','SDT right')}</td><td colspan="2">${v('sp.L.0','SDT left')}</td></tr>${['SRT','WRS','SRS/T','WRS with VC','SRS/T with VC'].map((t,i)=>`<tr><th style="white-space:normal">${t}</th>${['R','L'].map(e=>[1,2].map(j=>`<td>${v(`sp.${e}.${i*2+j}`,`${t} ${e} ${j>1?'noise':'quiet'}`)}</td>`).join('')).join('')}</tr>`).join('')}</tbody></table><p class="mute" style="margin-top:8px">SDT and SRT in dB HL. VC: visual cues. CNT: could not test.</p>`+read('speech'),
+ abr(p){return(p.off.includes('abr')&&!any(p.abr.RA)?'<p style="margin-bottom:12px">Marked as not required for this patient.</p>':'')+dt('abr.date')+grid(AB,[['Right (AC)','abr.RA','R'],['Left (AC)','abr.LA','L'],['Right (BC)','abr.RB','R',[0,1,2,3,4]],['Left (BC)','abr.LB','L',[0,1,2,3,4]]])+'<p class="mute" style="margin-top:8px">Enter thresholds in the unit your clinic uses. NR: no response. CM: cochlear microphonic.</p>'+(p.off.includes('abr')&&!any(p.abr.RA)&&!st.edit?'':read('abr'))},
+ img:()=>`<table class="stack"><thead><tr><th></th><th>Date</th><th class="R">Right</th><th class="L">Left</th></tr></thead><tbody>${[['CT','ct'],['MRI','mri']].map(([l,k])=>`<tr><th>${l}</th><td data-l="Date">${v(k+'.date',l+' date','date')}</td><td data-l="Right">${v(k+'.R',l+' right')}</td><td data-l="Left">${v(k+'.L',l+' left')}</td></tr>`).join('')}</tbody></table>`+read('img'),
+ cmp(p){const n=p.audio.length;if(n<2)return'<p>Only one audiogram is saved, so there is nothing to compare yet. Add a new PTA from the PTA page.</p>';
+  if(!cmp||cmp[0]>=n||cmp[1]>=n)cmp=[n-2,n-1];const[a,b]=cmp.map(i=>p.audio[i]),op=i=>p.audio.map((x,j)=>`<option value="${j}"${j===i?' selected':''}>${esc(fd(x.date))}</option>`).join('');
+  const d=(x,y)=>!x||!y?['–','']:x==='NR'&&y==='NR'?['NR both','']:y==='NR'?['to NR','big']:x==='NR'?['from NR','big']:isNaN(y-x)?['–','']:[(y-x>0?'+':'')+(y-x),Math.abs(y-x)>=10?'big':''];
+  return`<div class="two" style="max-width:560px;gap:12px;margin-bottom:14px"><label class="f">Previous (dashed)<select id="c0">${op(cmp[0])}</select></label><label class="f">Current (solid)<select id="c1">${op(cmp[1])}</select></label></div>
+  <div class="two"><div><h3 class="R">Right</h3><svg class="aud" data-c="cR" role="img" aria-label="Right ear, previous and current"></svg></div><div><h3 class="L">Left</h3><svg class="aud" data-c="cL" role="img" aria-label="Left ear, previous and current"></svg></div></div>${read('cmp')}
+  <div class="scroll"><table class="num"><thead><tr><th>Change (dB)</th>${F.map(f=>`<th>${f}</th>`).join('')}</tr></thead><tbody>${[['Right','R'],['Left','L']].map(([l,e])=>`<tr><th class="${e}">${l}</th>${F.map((f,i)=>{const[t,c]=d(a[e][i],b[e][i]);return`<td class="${c}">${esc(t)}</td>`}).join('')}</tr>`).join('')}</tbody></table></div><p class="mute" style="margin-top:8px">Plus means worse. Shaded: a change of 10 dB or more, or a change to or from NR.</p>`},
+ miss(p){const m=missing(p);return`<p style="margin-bottom:14px" class="${m.length?'warn':'ok'}">${m.length?m.length+' required '+(m.length>1?'items are':'item is')+' missing':'All required items are complete'}</p><table class="stack"><thead><tr><th>Item</th><th>Required</th><th>Status</th><th>Responsible</th><th>Due</th></tr></thead><tbody>${ITEMS.map(([k,l,sc,t])=>{const off=p.off.includes(k),ok=t(p),c=sc==='miss';return`<tr><th style="white-space:normal">${c?esc(l):`<button data-s="${sc}">${esc(l)}</button>`}</th><td data-l="Required"><input type="checkbox" id="q-${k}" data-req="${k}" aria-label="${esc(l)} required"${off?'':' checked'}></td><td data-l="Status">${c?`<label style="display:flex;gap:8px"><input type="checkbox" id="d-${k}" data-clr="${k}"${ok?' checked':''}><span class="${ok?'ok':off?'mute':'warn'}">${ok?'Done '+esc(fd(p.clr[k])):off?'Not required':'Missing'}</span></label>`:`<span class="${ok?'ok':off?'mute':'warn'}">${ok?'Done':off?'Not required':'Missing'}</span>`}</td>${ok||off?'<td></td><td></td>':`<td data-l="Responsible"><input id="w-${k}" data-k="todo.${k}.who" aria-label="Responsible for ${esc(l)}" value="${esc(p.todo[k]?.who)}"></td><td data-l="Due"><input type="date" id="u-${k}" data-k="todo.${k}.due" aria-label="Due date for ${esc(l)}" value="${esc(p.todo[k]?.due)}"></td>`}</tr>`}).join('')}</tbody></table>`},
+ dec(p){const d=p.dec,m=missing(p);if(d.saved)return`<div class="done"><h3>Decision recorded</h3><pre>${esc(txt(p))}</pre><div class="acts"><button class="main" data-a="copy">Copy text</button><button data-a="reopen">Change decision</button></div></div>`;
+  const rad=(n,o)=>`<div class="opts">${o.map((x,i)=>`<label><input type="radio" id="${n}-${i}" name="${n}" data-k="dec.${n}" value="${x}"${d[n]===x?' checked':''}>${x}</label>`).join('')}</div>`;
+  return`${m.length?`<div class="alert"><b class="warn">Still missing:</b> ${m.map(x=>esc(x[1])).join(', ')}</div>`:''}<form id="df"><fieldset><legend>Decision</legend>${rad('out',['Approved','Approved with conditions','Deferred','Not a candidate'])}</fieldset>
+  <fieldset><legend>Implant plan</legend>${rad('plan',['Bilateral, simultaneous','Sequential, Rt first','Sequential, Lt first','Unilateral, Rt','Unilateral, Lt'])}</fieldset>
+  <fieldset><legend>Tests or clearance needed before approval</legend><div class="opts">${ITEMS.map(([k,l])=>`<label><input type="checkbox" id="n-${k}" data-need="${k}"${(d.need||[]).includes(k)?' checked':''}>${esc(l)}</label>`).join('')}</div></fieldset>
+  <label class="f">Reason and notes<textarea id="d-note" rows="3" data-k="dec.note">${esc(d.note)}</textarea></label>
+  <div class="two"><label class="f">Next step<input id="d-next" data-k="dec.next" value="${esc(d.next)}"></label><label class="f">Responsible<input id="d-who" data-k="dec.who" value="${esc(d.who)}"></label><label class="f">Next step due<input type="date" id="d-due" data-k="dec.due" value="${esc(d.due)}"></label><label class="f">Recorded by (fellow)<input id="d-by" data-k="dec.by" value="${esc(d.by)}"></label></div>
+  <p id="err" class="warn" role="alert"></p><div><button class="main">Record decision</button></div></form>`}
+};
+const txt=p=>{const d=p.dec,no=d.out==='Not a candidate';return[`${p.name}, ${p.mrn}`,`Decision: ${d.out}`,!no&&d.plan&&`Plan: ${d.plan}`,d.need?.length&&`Needed before approval: ${d.need.map(k=>ITEMS.find(x=>x[0]===k)[1]).join(', ')}`,d.note&&`Notes: ${d.note}`,d.next&&`Next step: ${d.next}`,d.who&&`Responsible: ${d.who}`,d.due&&`Due: ${fd(d.due)}`,`Recorded by ${d.by} on ${fd(d.saved)}`].filter(Boolean).join('\n')};
+
+function pat(){const p=P(),i=st.pts.indexOf(p),ix=SEC.findIndex(x=>x[0]===sec),m=missing(p),bad=new Set(m.map(x=>x[2]));if(m.length)bad.add('miss');unread(p).forEach(x=>bad.add(x[2]));
+ const bk=back&&back!==sec&&SEC.find(x=>x[0]===back);
+ $('pat').innerHTML=`<div class="who"><div><h2>${esc(p.name)||'Unnamed'}</h2><p class="mute">${esc(p.mrn)}, ${esc(p.sex)}, ${esc(age(p.dob))}, CIC discussion no. ${esc(p.disc)}</p></div><div class="acts"><button data-go="meeting">All patients</button>${st.pts[i+1]?`<button data-go="${st.pts[i+1].id}-ov">Next patient</button>`:''}</div></div>
+ <nav aria-label="Tests">${SEC.map(([k,l])=>`<button data-s="${k}" class="${bad.has(k)?'miss':''}"${k===sec?' aria-current="page"':''}>${esc(l)}${k==='miss'&&m.length?' '+m.length:bad.has(k)?' <small>(missing)</small>':''}</button>`).join('')}</nav>
+ <div class="top"><h2>${esc(SEC[ix][1])}</h2><div class="acts">${bk?`<button class="main" data-s="${bk[0]}">Back to ${esc(bk[1])}</button>`:''}${ix?`<button data-s="${SEC[ix-1][0]}" aria-label="Previous page">←</button>`:''}${SEC[ix+1]?`<button data-s="${SEC[ix+1][0]}" aria-label="Next page">→</button>`:''}</div></div>${V[sec](p)}`;
+ draw()}
+function draw(){document.querySelectorAll('svg.aud').forEach(g=>{const p=P(),W=g.clientWidth,H=360;if(!W)return;const X=i=>46+i*(W-66)/9,Y=d=>26+(d+10)*(H-46)/130,A=last(p);let o='';
+ for(let d=0;d<=120;d+=20)o+=`<line x1="34" x2="${W-6}" y1="${Y(d)}" y2="${Y(d)}" stroke="var(--line)"/><text x="28" y="${Y(d)+4}" text-anchor="end" font-size="13" fill="var(--mute)">${d}</text>`;
+ F.forEach((f,i)=>{o+=`<line x1="${X(i)}" x2="${X(i)}" y1="26" y2="${H-20}" stroke="var(--line)"/>`;if(W>420||[0,1,3,5,7,9].includes(i))o+=`<text x="${X(i)}" y="16" text-anchor="middle" font-size="13" fill="var(--mute)">${f}</text>`});
+ o+=`<text x="${W-6}" y="${H-4}" text-anchor="end" font-size="13" fill="var(--mute)">dB HL by kHz</text>`;
+ const line=(a,e,sym,dash,off=0)=>{const c=`var(--${e})`;let q=[];a.forEach((x,i)=>{if(x==='NR'){const y=Y(112);o+=`<path d="M${X(i)+(e==='R'?-6:6)} ${y}v12m-4 -5l4 5l4 -5" stroke="${c}" stroke-width="2" fill="none"${dash?' opacity=".5"':''}/>`;return}if(x===''||x==null||isNaN(x))return;q.push([X(i)+off,Y(Math.max(-10,Math.min(120,+x)))])});
+  if(sym!=='b')o+=`<polyline points="${q.map(z=>z.join()).join(' ')}" fill="none" stroke="${c}" stroke-width="2"${dash?' stroke-dasharray="5 5" opacity=".65"':''}/>`;
+  q.forEach(([x,y])=>o+=sym==='b'?`<path d="M${x+(e==='R'?4:-4)} ${y-6}l${e==='R'?-7:7} 6l${e==='R'?7:-7} 6" fill="none" stroke="${c}" stroke-width="2"/>`:sym==='f'?(e==='R'?`<circle cx="${x}" cy="${y}" r="6" fill="${c}"/>`:`<rect x="${x-5}" y="${y-5}" width="10" height="10" fill="${c}"/>`):dash?'':e==='R'?`<circle cx="${x}" cy="${y}" r="6" fill="var(--bg)" stroke="${c}" stroke-width="2"/>`:`<path d="M${x-6} ${y-6}l12 12m0 -12l-12 12" stroke="${c}" stroke-width="2"/>`)};
+ const c=g.dataset.c;
+ if(c==='pta'){line(A.R,'R');line(A.L,'L');const nb=a=>a.map(x=>x==='NR'?'':x);line(nb(A.BR),'R','b',0,-11);line(nb(A.BL),'L','b',0,11)}
+ if(c==='aided'){const nn=a=>a.map(x=>x==='NR'?'':x);line(nn(A.R),'R','',1);line(nn(A.L),'L','',1);line(p.aided.R,'R','f');line(p.aided.L,'L','f')}
+ if(c==='cR'||c==='cL'){const e=c[1];line(p.audio[cmp[0]][e],e,'',1);line(p.audio[cmp[1]][e],e)}
+ g.innerHTML=o})}
+function show(){const h=location.hash.slice(1),[id,k]=h.split('-');if(id!==cur){back=null;cmp=null}
+ cur=st.pts.some(p=>p.id===id)?id:null;const ns=SEC.some(x=>x[0]===k)?k:'ov';if(cur&&ns!==sec&&back!==false&&prevCur===cur)back=sec;sec=ns;prevCur=cur;
+ $('home').hidden=!!cur;$('pat').hidden=!cur;$('edit').setAttribute('aria-pressed',st.edit);$('edit').textContent=st.edit?'Done editing':'Edit data';cur?pat():home()}
+let prevCur=null;
+const go=h=>{const same=location.hash==='#'+h;location.hash=h;if(same)show()};
+const re=()=>{save();const y=scrollY;cur?pat():home();scrollTo(0,y)};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=P(),a=b.dataset.a;
+ if(b.dataset.go){go(b.dataset.go);scrollTo(0,0)}
+ else if(b.dataset.s){e.preventDefault();go(cur+'-'+b.dataset.s);scrollTo(0,0)}
+ else if(b.id==='edit'){st.edit=!st.edit;save();show()}
+ else if(b.id==='reset'){if(b.dataset.y){st={pts:demo(),edit:false};save();b.dataset.y='';b.textContent='Reset demo';go('meeting')}else{b.dataset.y=1;b.textContent='Erase changes?';setTimeout(()=>{b.dataset.y='';b.textContent='Reset demo'},4000)}}
+ else if(a==='add'){const id='p'+Date.now(),x=()=>['',''],z=()=>Array(7).fill('');st.pts.push({id,name:'New demo patient',mrn:'',sex:'',dob:'',disc:'1',reason:'',hx:'',onset:x(),dur:x(),etio:x(),tymp:x(),oae:x(),used:x(),hosp:'',imp:{dev:'',model:'',log:''},audio:[{date:'',R:N10(),L:N10(),BR:N10(),BL:N10()}],aided:{date:'',R:N10(),L:N10()},ha:{date:'',R:['','',''],L:['','','']},sp:{date:'',R:SP.map(()=>''),L:SP.map(()=>'')},abr:{date:'',RA:z(),LA:z(),RB:z(),LB:z()},ct:{date:'',R:'',L:''},mri:{date:'',R:'',L:''},read:Object.fromEntries(SEC.slice(1,10).map(([k])=>[k,{t:'',by:'',d:''}])),clr:{},off:[],todo:{},hist:[],dec:{}});st.edit=true;save();go(id+'-ov')}
+ else if(a==='hist'){p.hist.push({date:'',out:'',note:''});st.edit=true;save();show()}
+ else if(a==='pta'){p.audio.push({date:today(),R:N10(),L:N10(),BR:N10(),BL:N10()});p.read.pta={t:'',by:'',d:''};cmp=null;st.edit=true;save();show()}
+ else if(a==='reopen'){p.dec.saved='';re()}
+ else if(a==='copy'){navigator.clipboard.writeText(txt(p)).then(()=>b.textContent='Copied',()=>b.textContent='Could not copy')}
+});
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k,p=P();if(!k||!p)return;let x=t.value;if(/^(audio|aided|abr|sp)\./.test(k)&&/^nr$/i.test(x.trim()))x='NR';put(p,k,x);if(t.dataset.r)p.read[t.dataset.r].d=today();save();if(/^(audio|aided)/.test(k))draw()});
+document.addEventListener('change',e=>{const t=e.target,p=P(),q=t.dataset;if(!p)return;const tog=(a,k,on)=>on?[...new Set([...a,k])]:a.filter(x=>x!==k);
+ if(q.req){p.off=tog(p.off,q.req,!t.checked);re();$(t.id)?.focus()}
+ else if(q.clr){p.clr[q.clr]=t.checked?today():'';re();$(t.id)?.focus()}
+ else if(q.need){p.dec.need=tog(p.dec.need||[],q.need,t.checked);save()}
+ else if(t.id==='c0'||t.id==='c1'){cmp[+t.id[1]]=+t.value;re();$(t.id)?.focus()}});
+document.addEventListener('submit',e=>{e.preventDefault();const d=P().dec,er=!d.out?'Choose a decision.':d.out.startsWith('Approved')&&!d.plan?'Choose an implant plan.':d.out==='Deferred'&&!d.note?.trim()&&!d.need?.length?'Say why it is deferred, or tick what is needed.':!d.by?.trim()?'Enter who recorded the decision.':'';if(er){$('err').textContent=er;return}d.saved=today();re();scrollTo(0,0)});
+document.addEventListener('keydown',e=>{if(!cur||e.altKey||e.ctrlKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;const i=SEC.findIndex(x=>x[0]===sec)+({ArrowRight:1,ArrowLeft:-1}[e.key]||0);if(SEC[i]&&SEC[i][0]!==sec)go(cur+'-'+SEC[i][0])});
+addEventListener('hashchange',show);let rw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;if(cur)draw()}});
+show();
+}
+</script></body></html>
